@@ -56,3 +56,7 @@ Six hills have a photo in the app: Donard, Commedagh, Binnian, Bearnagh, Lamagan
 ## Updating
 
 Run `tools/fetch_osm.py`, `build_atlas.py`, then `build_map.py`. Ids stay the same, so saved items keep working. Run the core tests afterwards: they check known hills and heights.
+
+## Range areas
+
+The highlighted area of each range is drawn by `tools/build_areas.py` around the mountains listed in it, trimmed to the coast and border. These ranges have no official outline, and the app says so. A test checks that all 421 mountains stand in their own area and no other.

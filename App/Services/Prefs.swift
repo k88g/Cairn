@@ -22,7 +22,7 @@ final class Prefs {
     init() {
         let d = UserDefaults.standard
         units = UnitSystem(rawValue: d.string(forKey: "units") ?? "") ?? .metric
-        appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
+        appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .dark
         magneticNorth = d.bool(forKey: "magnetic")
         keepAwake = d.object(forKey: "awake") as? Bool ?? true
         showTops = d.object(forKey: "tops") as? Bool ?? true

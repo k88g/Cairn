@@ -1,16 +1,79 @@
 import CairnCore
 import SwiftUI
 
+/// A map of every range. Tapping a mountain, a name or the ground lights up the whole range.
 struct ExploreScreen: View {
     let contents: Library.Contents
     @Environment(Prefs.self) private var prefs
     @Environment(WeatherDesk.self) private var weather
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("exploreList") private var asList = false
     @State private var search = ""
     @State private var showSettings = false
+    @State private var range: MountainRange?
+    @State private var peak: Peak?
+    @State private var tracking = Tracking.free
+    @State private var focus: MapFocus?
+    @State private var cardHeight = 0.0
 
     var body: some View {
         NavigationStack {
-            List {
+            Group {
+                if search.isEmpty, !asList { map } else { list }
+            }
+            .navigationTitle("Northern Ireland").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, prompt: "Mountain, in English or Irish")
+            .toolbar {
+                Button(asList ? "Show the map" : "Show as a list", systemImage: asList ? "map" : "list.bullet") { asList.toggle() }
+                Button("Settings", systemImage: "gearshape") { showSettings = true }
+            }
+            .sheet(isPresented: $showSettings) { SettingsScreen(contents: contents) }
+            .atlasDestinations(contents)
+            .task { await weather.refreshWarnings() }
+        }
+    }
+
+    private var map: some View {
+        MapCanvas(store: contents.tiles, peaks: contents.atlas.peaks.filter { $0.kind == .hill || prefs.showTops }, areas: contents.atlas.areas,
+                  rangeNames: Dictionary(contents.atlas.ranges.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a }), litRange: range?.id, litPeak: peak?.id,
+                  night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus, onPeak: pick, onRange: pick, bottomInset: cardHeight)
+            .overlay(alignment: .top) {
+                if case let .known(w, _) = weather.warnings, let first = w.first {
+                    Button { asList = true } label: { Notice(level: .danger, text: first.title) }
+                        .padding(Gap.medium).background(Color.paper, in: RoundedRectangle(cornerRadius: Gap.corner)).padding(Gap.medium)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Group {
+                    if let r = range { RangeCard(range: r, peak: peak, contents: contents) { withAnimation(.leave) { range = nil; peak = nil } } } else {
+                        Text("Tap a mountain or a range").font(.subheadline).foregroundStyle(Color.ink)
+                            .padding(.horizontal, Gap.base).padding(.vertical, Gap.medium).background(Color.paper, in: Capsule())
+                    }
+                }
+                .padding(.horizontal, Gap.small).padding(.bottom, Gap.small)
+                .onGeometryChange(for: Double.self) { $0.size.height } action: { cardHeight = $0 }
+            }
+    }
+
+    /// A summit keeps the map still. Empty ground outside every range clears the choice.
+    private func pick(_ p: Peak?) {
+        withAnimation(p == nil ? .leave : .arrive) {
+            peak = p
+            range = p.flatMap { contents.atlas.range($0.range) }
+        }
+    }
+
+    /// A range moves the map to show all of it.
+    private func pick(_ id: String) {
+        withAnimation(.arrive) {
+            peak = nil
+            range = contents.atlas.range(id)
+        }
+        if let a = contents.atlas.area(id) { focus = .fit(a.parts.flatMap { $0 }) }
+    }
+
+    private var list: some View {
+        List {
                 if search.isEmpty {
                     WarningsRow()
                     Section {
@@ -29,15 +92,8 @@ struct ExploreScreen: View {
                     if found.isEmpty { ContentUnavailableView.search(text: search) }
                 }
             }
-            .listStyle(.plain)
-            .background(Color.paper)
-            .navigationTitle("Northern Ireland")
-            .searchable(text: $search, prompt: "Mountain, in English or Irish")
-            .toolbar { Button("Settings", systemImage: "gearshape") { showSettings = true } }
-            .sheet(isPresented: $showSettings) { SettingsScreen(contents: contents) }
-            .atlasDestinations(contents)
-            .task { await weather.refreshWarnings() }
-        }
+        .listStyle(.plain)
+        .background(Color.paper)
     }
 
     private var featured: [MappedRoute] { contents.atlas.routes.filter { $0.continuous && $0.ascent != nil && !$0.peaks.isEmpty }.prefix(8).map { $0 } }
@@ -49,6 +105,40 @@ extension View {
         navigationDestination(for: MountainRange.self) { RangeScreen(range: $0, contents: c) }
             .navigationDestination(for: Peak.self) { PeakScreen(peak: $0, contents: c) }
             .navigationDestination(for: MappedRoute.self) { RouteScreen(route: $0, contents: c) }
+    }
+}
+
+/// The lit range, and the mountain that was tapped.
+struct RangeCard: View {
+    let range: MountainRange
+    let peak: Peak?
+    let contents: Library.Contents
+    let close: () -> Void
+    @Environment(Prefs.self) private var prefs
+
+    var body: some View {
+        let hills = contents.atlas.peaks(in: range.id)
+        Card(title: range.name, close: close) {
+            Text("\(hills.count) hills, up to \(prefs.measure.height(hills.first?.height ?? 0))").font(.subheadline).foregroundStyle(Color.quiet)
+            if let p = peak ?? hills.first {
+                NavigationLink(value: p) {
+                    HStack(spacing: Gap.medium) {
+                        PeakPicture(peak: p, contents: contents, small: true).frame(width: 84, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).font(.headline).foregroundStyle(Color.ink)
+                            Text((peak == nil ? "Highest, " : "") + prefs.measure.height(p.height)).font(.subheadline).foregroundStyle(Color.quiet)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Color.quiet)
+                    }
+                }
+                .buttonStyle(.plain)
+                // A new mountain needs a new picture.
+                .id(p.id)
+            }
+            NavigationLink(value: range) { Text("See the whole range") }.buttonStyle(MainButton())
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -131,7 +221,7 @@ struct RangeScreen: View {
         let routes = contents.atlas.routes(in: range.id)
         List {
             VStack(alignment: .leading, spacing: Gap.large) {
-                MapCanvas(composer: contents.composer, peaks: hills, night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus)
+                MapCanvas(store: contents.tiles, peaks: hills, areas: contents.atlas.area(range.id).map { [$0] } ?? [], litRange: range.id, night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus)
                     .frame(height: 260)
                     .clipShape(RoundedRectangle(cornerRadius: Gap.corner))
                     .allowsHitTesting(false)
@@ -142,6 +232,7 @@ struct RangeScreen: View {
                         }.padding(Gap.medium)
                     }
                 Text(range.about).font(.body).foregroundStyle(Color.ink)
+                Text("The highlighted area is drawn around the mountains listed here. It is not an official boundary.").font(.footnote).foregroundStyle(Color.quiet)
                 StatGrid(items: [("Highest", prefs.measure.height(hills.first?.height ?? 0)), ("Lowest listed", prefs.measure.height(hills.last?.height ?? 0)),
                                  ("Hills", "\(hills.count)"), ("Mapped routes", "\(routes.count)")], columns: 2)
             }

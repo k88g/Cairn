@@ -63,3 +63,9 @@ Text scales with the system. Map buttons are 48 pt and main buttons 52 pt. Compa
 ## To review on a real phone
 
 Sunlight reading, one-handed reach, gloves, largest text sizes, and whether five map controls feel like too many.
+
+## Changed after the first try
+
+- Explore opens on a map. Tapping a mountain, a range name or the ground lights up the whole range. The list is still there, behind a button.
+- Dark is the default look. Light and Automatic are in Settings.
+- Zoomed right out, only range names, cities and the highest summits show.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Built means the code exists and was type-checked. Nothing has run on an iPhone yet, so no phase is finished until its phone checks pass.
+Built means the code exists and was type-checked. The first version runs in the iPhone simulator. Nothing has run on a real iPhone yet, so no phase is finished until its phone checks pass.
 
 | Phase | Contains | State |
 | --- | --- | --- |
@@ -23,6 +23,7 @@ Built means the code exists and was type-checked. Nothing has run on an iPhone y
 - [ ] Grid reference matches a paper map at a known spot
 - [ ] Compass agrees with a hand compass within 5 degrees, away from metal
 - [ ] A magnet near the phone brings up the warning
+- [ ] Download everything finishes, and the map opens at once afterwards
 - [ ] Airplane mode: map, routes, hills and saved forecast all work
 - [ ] GPX exported from Cairn opens in another app, and the other way round
 

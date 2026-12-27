@@ -23,6 +23,39 @@ final class WeatherDesk {
             Task { @MainActor in self?.isOnline = on }
         }
         monitor.start(queue: .global(qos: .utility))
+        // Warnings from the last few hours are still worth showing without a signal. Older ones are not.
+        if let d = try? Data(contentsOf: Self.saved), let k = try? JSONDecoder().decode(Kept.self, from: d), Date.now.timeIntervalSince(k.time) < 3 * 3600 { warnings = .known(k.list, k.time) }
+    }
+
+    private struct Kept: Codable { let list: [WeatherWarning], time: Date }
+    private static var saved: URL { folder.appending(path: "warnings.json") }
+
+    private static func save<T: Encodable>(_ v: T, _ to: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(v).write(to: to, options: .atomic)
+    }
+
+    /// Fetches every summit's forecast for use without a signal. False when any of them failed.
+    func refreshAll(_ peaks: [Peak], progress: (Double) -> Void) async -> Bool {
+        await refreshWarnings()
+        var ok = true
+        for from in stride(from: 0, to: peaks.count, by: 40) {
+            if Task.isCancelled { return false }
+            let part = Array(peaks[from..<min(from + 40, peaks.count)])
+            do {
+                let (d, r) = try await URLSession.shared.data(from: MountainForecast.url(part.map { ($0.coordinate, $0.height) }))
+                guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let list = try MountainForecast.list(json: d, fetched: .now)
+                guard list.count == part.count else { throw URLError(.cannotParseResponse) }
+                for (p, f) in zip(part, list) {
+                    forecasts[p.id] = f
+                    failed.remove(p.id)
+                    Self.save(f, Self.folder.appending(path: p.id + ".json"))
+                }
+            } catch { ok = false }
+            progress(Double(from + part.count) / Double(peaks.count))
+        }
+        return ok
     }
 
     /// Shows any saved forecast at once, then fetches a new one if it is more than half an hour old.
@@ -39,8 +72,7 @@ final class WeatherDesk {
             let f = try MountainForecast(json: d, fetched: .now)
             forecasts[peak.id] = f
             failed.remove(peak.id)
-            try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(f).write(to: file, options: .atomic)
+            Self.save(f, file)
         } catch {
             failed.insert(peak.id)
         }
@@ -54,5 +86,6 @@ final class WeatherDesk {
             return
         }
         warnings = .known(list, .now)
+        Self.save(Kept(list: list, time: .now), Self.saved)
     }
 }

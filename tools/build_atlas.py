@@ -41,6 +41,10 @@ RANGES = [
 ]
 
 
+LABELS = dict(mournes="Mournes", croob="Slieve Croob", gullion="Gullion", belfast="Belfast Hills", antrim="Antrim Hills", sperrins="Sperrins",
+              binevenagh="Binevenagh", tyrone="West Tyrone", fermanagh="Cuilcagh", down="North Down")
+
+
 def load(k):
     return json.load(open(f"data/raw/osm/{k}.json", encoding="utf8"))["elements"]
 
@@ -61,7 +65,7 @@ def rng(r, e, n):
     if reg == "43B":
         if e > 340000 and n > 345000:
             return "down"
-        return "mournes" if n < 333000 and e > 312000 and not (e < 320000 and n > 326500) else "croob"
+        return "mournes" if n < 333000 and (e > 312000 or n < 330000) and not (e < 320000 and n > 326500) else "croob"
     if reg == "45D" or topo.startswith("ZW04"):
         return "fermanagh"
     if reg == "44A" or r["Name"].startswith(("Slievemore", "Cregganconroe", "Cappagh")):
@@ -187,7 +191,9 @@ def peaks(border):
             pass
         # When the tagged height is plainly wrong for the ground there, the terrain height leads and the clash is recorded.
         hs.insert(0 if hs and abs(hs[0]["metres"] - g) > 30 else len(hs), dict(source=src, metres=g))
-        out.append(dict(id=f"osm-{p['id']}", name=t["name"], altNames=[t["alt_name"]] if t.get("alt_name") else [], irishName=t.get("name:ga"), range=close["range"],
+        out.append(dict(id=f"osm-{p['id']}", name=t["name"], altNames=[t["alt_name"]] if t.get("alt_name") else [], irishName=t.get("name:ga"),
+                        # Newry Canal parts the Fathom tops, in the Ring of Gullion, from the Mournes foothills across the water.
+                        range="gullion" if close["range"] == "mournes" and e < 311000 and n < 326000 else close["range"],
                         lat=p["lat"], lon=p["lon"], gridRef=grid_ref(e, n, 4), height=hs[0]["metres"], prominence=None, classes=[], feature=None, survey=None,
                         kind="top", wikidata=t.get("wikidata"), heights=hs, terrain=terrain_facts(e, n), checked=CHECKED, confidence="low",
                         discrepancies=[dict(source=x["source"], metres=x["metres"], difference=round(x["metres"] - hs[0]["metres"], 1)) for x in hs[1:] if abs(x["metres"] - hs[0]["metres"]) >= (8 if src == "osni10" else 15)]))
@@ -347,7 +353,7 @@ def main():
     rt = routes(pk)
     parking, marks = places(pk)
     dump = lambda f, o: json.dump(o, open(f"{OUT}/{f}", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
-    dump("atlas.json", dict(version=1, checked=CHECKED, sources=SOURCES, ranges=[dict(id=a, name=b, about=c) for a, b, c in RANGES], peaks=pk, parking=parking, landmarks=marks))
+    dump("atlas.json", dict(version=1, checked=CHECKED, sources=SOURCES, ranges=[dict(id=a, name=b, about=c, label=LABELS[a]) for a, b, c in RANGES], peaks=pk, parking=parking, landmarks=marks))
     dump("routes.json", dict(version=1, routes=rt))
     from collections import Counter
     print("peaks", Counter((p["kind"], p["confidence"]) for p in pk), "\n", Counter(p["range"] for p in pk if p["kind"] == "hill"))

@@ -121,7 +121,7 @@ struct HikeScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Gap.large) {
-                MapCanvas(composer: contents.composer, lines: segments.enumerated().map { MapLine(id: "\($0.offset)", points: $0.element.map(\.coordinate), style: .track) },
+                MapCanvas(store: contents.tiles, lines: segments.enumerated().map { MapLine(id: "\($0.offset)", points: $0.element.map(\.coordinate), style: .track) },
                           night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus).frame(height: 340)
                 VStack(alignment: .leading, spacing: Gap.large) {
                     TextField("Name", text: $hike.name).font(.title2.weight(.semibold)).foregroundStyle(Color.ink)

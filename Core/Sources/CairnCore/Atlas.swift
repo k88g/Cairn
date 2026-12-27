@@ -6,6 +6,8 @@ public struct SourceInfo: Codable, Sendable, Identifiable, Hashable {
 
 public struct MountainRange: Codable, Sendable, Identifiable, Hashable {
     public let id: String, name: String, about: String
+    /// Short enough to sit on the map.
+    public let label: String
 }
 
 public struct Peak: Codable, Sendable, Identifiable, Hashable {
@@ -64,6 +66,41 @@ public struct MappedRoute: Codable, Sendable, Identifiable, Hashable {
     public var effort: Effort? { ascent.map { Effort(distance: distance, ascent: $0, steepest: tan((steepest ?? 0) * .pi / 180)) } }
 }
 
+/// The ground around the listed mountains of one range. Our own drawing: these ranges have no official outline.
+public struct RangeArea: Sendable, Identifiable, Hashable {
+    public let id: String
+    /// Outer edges, biggest first.
+    public let parts: [[Coordinate]]
+    /// Middle of the biggest part, for its name.
+    public let centre: Coordinate
+
+    public init(id: String, parts: [[Coordinate]]) {
+        self.id = id
+        self.parts = parts
+        var a = 0.0, y = 0.0, x = 0.0
+        if let p = parts.first, let o = p.first {
+            for (i, c) in p.enumerated() {
+                let d = p[(i + 1) % p.count], w = (c.lon - o.lon) * (d.lat - o.lat) - (d.lon - o.lon) * (c.lat - o.lat)
+                a += w
+                y += (c.lat + d.lat - 2 * o.lat) * w
+                x += (c.lon + d.lon - 2 * o.lon) * w
+            }
+            centre = a == 0 ? o : Coordinate(o.lat + y / (3 * a), o.lon + x / (3 * a))
+        } else { centre = Coordinate(0, 0) }
+    }
+
+    public func contains(_ c: Coordinate) -> Bool { parts.contains { Self.inside(c, $0) } }
+
+    private static func inside(_ c: Coordinate, _ p: [Coordinate]) -> Bool {
+        var hit = false, j = p.count - 1
+        for i in p.indices {
+            if (p[i].lat > c.lat) != (p[j].lat > c.lat), c.lon < (p[j].lon - p[i].lon) * (c.lat - p[i].lat) / (p[j].lat - p[i].lat) + p[i].lon { hit.toggle() }
+            j = i
+        }
+        return hit
+    }
+}
+
 /// The mountain database. It is a plain data file, so it can be updated without touching any screen.
 public struct Atlas: Sendable {
     private struct File: Codable {
@@ -74,18 +111,25 @@ public struct Atlas: Sendable {
 
     public let sources: [SourceInfo], ranges: [MountainRange], peaks: [Peak], parking: [Parking], landmarks: [Landmark]
     public let routes: [MappedRoute], checked: String
+    /// In the same order as the ranges.
+    public let areas: [RangeArea]
     private let byID: [String: Peak]
     private let keys: [(String, Peak)]
 
-    public init(atlas: Data, routes: Data) throws {
+    public init(atlas: Data, routes: Data, areas: Data) throws {
+        let shapes = try JSONDecoder().decode([String: [[[Double]]]].self, from: areas)
         let f = try JSONDecoder().decode(File.self, from: atlas)
         self.routes = try JSONDecoder().decode(RouteFile.self, from: routes).routes
         (sources, ranges, peaks, parking, landmarks, checked) = (f.sources, f.ranges, f.peaks, f.parking, f.landmarks, f.checked)
+        self.areas = f.ranges.compactMap { r in shapes[r.id].map { RangeArea(id: r.id, parts: $0.map { $0.map { Coordinate($0[0], $0[1]) } }) } }
         byID = Dictionary(f.peaks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         keys = f.peaks.map { p in (([p.name, p.irishName ?? ""] + p.altNames).map(Self.fold).joined(separator: "|"), p) }
     }
 
     public func peak(_ id: String) -> Peak? { byID[id] }
+    public func range(_ id: String) -> MountainRange? { ranges.first { $0.id == id } }
+    public func area(_ id: String) -> RangeArea? { areas.first { $0.id == id } }
+    public func range(at c: Coordinate) -> MountainRange? { areas.first { $0.contains(c) }.flatMap { range($0.id) } }
     public func source(_ id: String) -> SourceInfo? { sources.first { $0.id == id } }
 
     /// Hills in a range, highest first. Named tops are left out unless asked for.

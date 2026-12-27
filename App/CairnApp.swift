@@ -9,6 +9,7 @@ struct CairnApp: App {
     @State private var prefs = Prefs()
     @State private var weather = WeatherDesk()
     @State private var desk = Desk()
+    @State private var offline = OfflineDesk()
     @State private var locator: Locator
     @State private var session: HikeSession
 
@@ -21,7 +22,7 @@ struct CairnApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(library).environment(prefs).environment(weather).environment(desk).environment(locator).environment(session)
+                .environment(library).environment(prefs).environment(weather).environment(desk).environment(offline).environment(locator).environment(session)
                 .preferredColorScheme(prefs.scheme)
                 .tint(Color.accent)
         }
@@ -70,6 +71,7 @@ struct RootView: View {
     @Environment(Desk.self) private var desk
     @Environment(Locator.self) private var locator
     @Environment(HikeSession.self) private var session
+    @Environment(OfflineDesk.self) private var offline
     @Environment(\.scenePhase) private var phase
     @Environment(\.modelContext) private var store
 
@@ -96,13 +98,15 @@ struct RootView: View {
         .onChange(of: phase) { _, now in
             if now == .active { if desk.tab == .map || session.isActive { locator.start() } } else if now == .background { locator.rest() }
         }
-        .onChange(of: session.recorder.phase) { _, p in UIApplication.shared.isIdleTimerDisabled = p == .recording && prefs.keepAwake }
+        .onChange(of: stayAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
         .onOpenURL { url in importGPX(url) }
         .alert("Could not open the file", isPresented: Binding(get: { desk.importProblem != nil }, set: { if !$0 { desk.importProblem = nil } })) {
             Button("OK") {}
         } message: { Text(desk.importProblem ?? "") }
         .fullScreenCover(isPresented: Binding(get: { !prefs.acceptedSafety }, set: { _ in })) { SafetyIntro() }
     }
+
+    private var stayAwake: Bool { (session.recorder.phase == .recording && prefs.keepAwake) || offline.isWorking }
 
     private func importGPX(_ url: URL) {
         do {

@@ -8,7 +8,7 @@ enum Shipped {
     static func url(_ n: String) -> URL { dir.appendingPathComponent(n) }
     static let terrain = TerrainModel([try! TerrainGrid(url: url("ni50.nit")), try! TerrainGrid(url: url("mourne10.nit"))])
     static let map = try! VectorMap(url: url("map12.niv"))
-    static let atlas = try! Atlas(atlas: Data(contentsOf: url("atlas.json")), routes: Data(contentsOf: url("routes.json")))
+    static let atlas = try! Atlas(atlas: Data(contentsOf: url("atlas.json")), routes: Data(contentsOf: url("routes.json")), areas: Data(contentsOf: url("areas.json")))
     static func peak(_ n: String) -> Peak { atlas.peaks.first { $0.name == n && $0.kind == .hill }! }
 }
 
@@ -140,6 +140,28 @@ final class AtlasTests: XCTestCase {
         XCTAssertEqual(n.first?.peak.name, "Slieve Commedagh")
         XCTAssertEqual(n.first!.distance, 1540, accuracy: 100)
         XCTAssertEqual(atlas.nearestParking(to: d.coordinate, count: 5).count, 5)
+    }
+
+    /// Tapping any mountain must light up the area it stands in, and only that one.
+    func testEveryMountainStandsInItsOwnRangeArea() {
+        XCTAssertEqual(atlas.areas.map(\.id), atlas.ranges.map(\.id))
+        for p in atlas.peaks { XCTAssertEqual(atlas.areas.filter { $0.contains(p.coordinate) }.map(\.id), [p.range], p.name) }
+        XCTAssertNil(atlas.range(at: Coordinate(54.6, -6.4)), "Lough Neagh is not in a range")
+        XCTAssertNil(atlas.range(at: Coordinate(54.15, -5.7)), "nor is the sea")
+        for a in atlas.areas {
+            let c = atlas.peaks(in: a.id).map(\.coordinate)
+            XCTAssertTrue(a.centre.lat > c.map(\.lat).min()! - 0.05 && a.centre.lat < c.map(\.lat).max()! + 0.05, a.id)
+            XCTAssertTrue(a.centre.lon > c.map(\.lon).min()! - 0.05 && a.centre.lon < c.map(\.lon).max()! + 0.05, a.id)
+        }
+        XCTAssertEqual(atlas.peaks.first { $0.name == "Fathom Hill" }?.range, "gullion")
+    }
+
+    func testOfflineTilesCoverEveryMountain() {
+        let t = TilePlan.tiles(for: atlas.areas), all = Set(t)
+        XCTAssertEqual(all.count, t.count, "nothing should be drawn twice")
+        for p in atlas.peaks { for z in 6...14 { XCTAssertTrue(all.contains(TilePlan.key(z, p.coordinate)), "\(p.name) at \(z)") } }
+        print("offline tiles:", t.count)
+        XCTAssertLessThan(t.count, 6000)
     }
 
     /// The Python tool and this code work out length and climb separately. They must agree.
@@ -437,6 +459,15 @@ final class FileTests: XCTestCase {
         XCTAssertTrue(f.isStale(at: t.addingTimeInterval(4 * 3600)))
         XCTAssertNil(f.hour(at: t.addingTimeInterval(86_400)), "yesterday's forecast has nothing to say about today")
         XCTAssertThrowsError(try MountainForecast(json: Data("{}".utf8), fetched: t))
+    }
+
+    func testForecastForManySummits() throws {
+        let one = #"{"elevation":850.0,"hourly":{"time":[1790000000],"temperature_2m":[-2.0]}}"#, two = one.replacingOccurrences(of: "850.0", with: "678.0")
+        XCTAssertEqual(try MountainForecast.list(json: Data("[\(one),\(two)]".utf8), fetched: .now).map(\.elevation), [850, 678])
+        XCTAssertEqual(try MountainForecast.list(json: Data(one.utf8), fetched: .now).count, 1)
+        XCTAssertThrowsError(try MountainForecast.list(json: Data(#"{"error":true}"#.utf8), fetched: .now))
+        let u = MountainForecast.url([(Coordinate(54.18, -5.92), 850), (Coordinate(54.82, -7.04), 678)]).absoluteString
+        XCTAssertTrue(u.contains("latitude=54.1800,54.8200") && u.contains("elevation=850,678"), u)
     }
 
     func testWarningsFeed() {

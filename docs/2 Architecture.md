@@ -31,8 +31,8 @@ sources  ->  tools/ (Python)  ->  MapData/  ->  CairnCore  ->  App
 | Folder | Job |
 | --- | --- |
 | Services | Library (data), Locator (sensors), HikeSession (walk in progress), WeatherDesk, Prefs, Saved |
-| Map | Map view, tile painter, map screen, layers, measuring |
-| Explore | Ranges, hills, photos, forecasts |
+| Map | Map view, tile painter, tile store, map screen, layers, measuring |
+| Explore | Range map, ranges, hills, photos, forecasts |
 | Nav | Compass dial, navigation panel |
 | Routes | List, detail, planner, comparison |
 | Activity | Recording and past hikes |

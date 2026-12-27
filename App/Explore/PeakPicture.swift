@@ -37,7 +37,7 @@ struct PeakPicture: View {
             photo = await Task.detached { UIImage(contentsOfFile: u.path)?.preparingThumbnail(fitting: side) }.value
             if photo != nil { return }
         }
-        let (c, at, night) = (contents.composer, peak.coordinate, scheme == .dark)
+        let (c, at, night) = (contents.tiles, peak.coordinate, scheme == .dark)
         relief = await Task.detached { SummitMap.draw(c, at, night: night) }.value
     }
 }
@@ -51,7 +51,7 @@ private extension UIImage {
 
 enum SummitMap {
     /// Four tiles joined and cropped so the summit is in the middle.
-    static func draw(_ c: MapComposer, _ at: Coordinate, night: Bool) -> UIImage {
+    static func draw(_ c: TileStore, _ at: Coordinate, night: Bool) -> UIImage {
         let z = 14, n = Double(1 << z), s = sin(at.lat * .pi / 180), t = MapScene.size
         let x = (at.lon + 180) / 360 * n - 0.5, y = (0.5 - log((1 + s) / (1 - s)) / (4 * .pi)) * n - 0.5
         let f = UIGraphicsImageRendererFormat()
@@ -60,8 +60,8 @@ enum SummitMap {
             for i in 0...1 {
                 for j in 0...1 {
                     let tx = Int(x.rounded(.down)) + i, ty = Int(y.rounded(.down)) + j
-                    TilePainter.image(c.scene(z: z, x: tx, y: ty, look: .topo, night: night), scale: 2)
-                        .draw(at: CGPoint(x: (Double(tx) - x) * t, y: (Double(ty) - y) * t))
+                    c.picture(TileKey(z: z, x: tx, y: ty), look: .topo, night: night, scale: 3).flatMap(UIImage.init(data:))?
+                        .draw(in: CGRect(x: (Double(tx) - x) * t, y: (Double(ty) - y) * t, width: t, height: t))
                 }
             }
             let g = r.cgContext, m = t / 2

@@ -6,7 +6,7 @@ A native iPhone app, working name **Cairn**, for walking in Northern Ireland's m
 
 ## The choice that shapes everything
 
-Public map tile servers forbid bulk or offline use, and Apple's maps do not work offline inside other apps. So Cairn carries its own map: OpenStreetMap paths and official OSNI heights, packed into 60 MB of files, drawn on the phone as you pan.
+Public map tile servers forbid bulk or offline use, and Apple's maps do not work offline inside other apps. So Cairn carries its own map: OpenStreetMap paths and official OSNI heights, packed into 60 MB of files, drawn on the phone as you pan. Each drawn square is saved, so it is only drawn once. "Download everything" draws them all ahead of time.
 
 What that gives you:
 

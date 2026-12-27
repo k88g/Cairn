@@ -1,16 +1,16 @@
 import CairnCore
 import MapKit
 
-/// Paints the offline mountain map. MapKit asks for tiles, and each one is drawn on the phone from its own data.
+/// The offline mountain map. MapKit asks for tiles, and each one comes from the store, which draws it if it is new.
 final class TopoOverlay: MKTileOverlay {
     let look: MapLook
     let night: Bool
-    private let composer: MapComposer
+    private let store: TileStore
     private static let queue = DispatchQueue(label: "cairn.tiles", qos: .userInitiated, attributes: .concurrent)
-    private static let slots = DispatchSemaphore(value: 3)
+    private static let slots = DispatchSemaphore(value: max(2, min(5, ProcessInfo.processInfo.activeProcessorCount - 1)))
 
-    init(composer: MapComposer, look: MapLook, night: Bool) {
-        self.composer = composer
+    init(store: TileStore, look: MapLook, night: Bool) {
+        self.store = store
         self.look = look
         self.night = night
         super.init(urlTemplate: nil)
@@ -21,12 +21,11 @@ final class TopoOverlay: MKTileOverlay {
     }
 
     override func loadTile(at p: MKTileOverlayPath, result: @escaping (Data?, Error?) -> Void) {
-        let (composer, look, night) = (composer, look, night)
+        let (store, look, night) = (store, look, night)
         Self.queue.async {
             Self.slots.wait()
             defer { Self.slots.signal() }
-            let scene = composer.scene(z: p.z, x: p.x, y: p.y, look: look, night: night)
-            result(TilePainter.image(scene, scale: p.contentScaleFactor).pngData(), nil)
+            result(store.picture(TileKey(z: p.z, x: p.x, y: p.y), look: look, night: night, scale: p.contentScaleFactor), nil)
         }
     }
 }

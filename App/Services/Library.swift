@@ -8,7 +8,7 @@ final class Library {
     struct Contents: Sendable {
         let atlas: Atlas
         let terrain: TerrainModel
-        let composer: MapComposer
+        let tiles: TileStore
         let planner: PathPlanner
         let photos: [String: [Photo]]
     }
@@ -32,7 +32,7 @@ final class Library {
 
     func load() async {
         do {
-            state = .ready(try await Task.detached(priority: .userInitiated) { try Self.read() }.value)
+            state = .ready(try await Self.read())
         } catch {
             state = .failed("The map data could not be opened. Reinstall the app. (\(error.localizedDescription))")
         }
@@ -41,20 +41,23 @@ final class Library {
     /// MapData is copied into the app as a whole folder.
     nonisolated static func bundled(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "MapData") }
 
-    nonisolated private static func read() throws -> Contents {
-        func file(_ name: String) throws -> URL {
+    nonisolated private static func read() async throws -> Contents {
+        @Sendable func file(_ name: String) throws -> URL {
             guard let u = bundled(name) else { throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: name]) }
             return u
         }
-        let atlas = try Atlas(atlas: Data(contentsOf: file("atlas.json")), routes: Data(contentsOf: file("routes.json")))
+        // The slow parts do not depend on each other, so they are read at the same time.
+        async let atlas = Atlas(atlas: Data(contentsOf: file("atlas.json")), routes: Data(contentsOf: file("routes.json")), areas: Data(contentsOf: file("areas.json")))
+        async let detail = VectorMap(url: file("map12.niv"))
+        async let overview = VectorMap(url: file("map8.niv"))
         var grids = try [TerrainGrid(url: file("ni50.nit")), TerrainGrid(url: file("mourne10.nit"))]
         // A damaged extra pack is skipped. The built-in terrain must always work.
         grids += TerrainPacks.imported().compactMap { try? TerrainGrid(url: $0) }
         let terrain = TerrainModel(grids)
-        let detail = try VectorMap(url: file("map12.niv"))
         let photos = (try? JSONDecoder().decode([String: [Photo]].self, from: Data(contentsOf: file("photos.json")))) ?? [:]
-        return Contents(atlas: atlas, terrain: terrain, composer: MapComposer(detail: detail, overview: try VectorMap(url: file("map8.niv")), terrain: terrain),
-                        planner: PathPlanner(map: detail), photos: photos)
+        let paths = try await detail
+        return Contents(atlas: try await atlas, terrain: terrain, tiles: TileStore(composer: MapComposer(detail: paths, overview: try await overview, terrain: terrain)),
+                        planner: PathPlanner(map: paths), photos: photos)
     }
 }
 

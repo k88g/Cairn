@@ -177,7 +177,7 @@ public final class MapComposer: @unchecked Sendable {
 
         if look != .contours {
             fill(.water, c.water)
-            stroke(.river, 1.8 * grow, c.waterLine)
+            stroke(.river, z < 9 ? 0.5 : 1.8 * grow, c.waterLine)
             if z >= 13 { stroke(.stream, 0.9 * grow, c.waterLine) }
         } else {
             for f in by[.water] ?? [] { s.ops.append(.stroke(f.parts.map { ($0 + $0.prefix(1)).map(at) }, width: 0.8, c.waterLine, dash: [])) }
@@ -207,13 +207,13 @@ public final class MapComposer: @unchecked Sendable {
         }
         s.ops += labels
 
-        for f in by[.waterLabel] ?? [] where z >= 13 || pack === overview {
+        for f in by[.waterLabel] ?? [] where z >= 13 || (pack === overview && z >= 9) {
             s.ops.append(.text(f.name, at: at(f.parts[0][0]), size: 10, c.waterText, halo: c.halo, angle: 0, bold: false))
         }
         if look != .contours {
             // Cities beat towns, then the more northerly wins. A label gives way even to one that is itself hidden,
             // so neighbouring tiles always agree on what to show.
-            let names = ((by[.cityLabel] ?? []).map { (f: $0, city: true) } + (by[.placeLabel] ?? []).map { (f: $0, city: false) })
+            let names = ((by[.cityLabel] ?? []).map { (f: $0, city: true) } + (z < 9 ? [] : by[.placeLabel] ?? []).map { (f: $0, city: false) })
                 .map { (name: $0.f.name, at: at($0.f.parts[0][0]), city: $0.city) }
             for (i, n) in names.enumerated() {
                 let hidden = names.enumerated().contains { j, o in

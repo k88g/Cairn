@@ -23,13 +23,19 @@ struct MapScreen: View {
 
     var body: some View {
         @Bindable var desk = desk
-        MapCanvas(composer: contents.composer, peaks: showPeaks ? contents.atlas.peaks.filter { $0.kind == .hill || prefs.showTops } : [],
-                  lines: lines, stops: ruler ?? desk.plan?.stops.map(\.coordinate) ?? [], base: base, night: scheme == .dark,
+        MapCanvas(store: contents.tiles, peaks: showPeaks ? contents.atlas.peaks.filter { $0.kind == .hill || prefs.showTops } : [],
+                  lines: lines, stops: ruler ?? desk.plan?.stops.map(\.coordinate) ?? [], areas: litArea, litRange: desk.picked?.range, litPeak: desk.picked?.id, base: shownBase, night: scheme == .dark,
                   tracking: $tracking, focus: $desk.focus, onPeak: { desk.picked = $0 }, onTap: tap, onHold: hold,
                   onMove: { centre = $0 }, bottomInset: panelHeight)
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .topLeading) { readout }
             .overlay(alignment: .topTrailing) { controls }
+            .overlay(alignment: .top) {
+                if base == .satellite, !weather.isOnline {
+                    Text("No connection, so this is the offline map").font(.footnote).foregroundStyle(Color.ink)
+                        .padding(.horizontal, Gap.medium).padding(.vertical, Gap.small).background(Color.paper, in: Capsule()).padding(.top, 72)
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 panel.padding(.horizontal, Gap.small).padding(.bottom, Gap.small)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { panelHeight = $0 }
@@ -44,6 +50,10 @@ struct MapScreen: View {
     }
 
     // MARK: What is drawn
+
+    /// Satellite pictures cannot be kept on the phone, so without a signal the offline map takes over.
+    private var shownBase: BaseMap { base == .satellite && !weather.isOnline ? .topo : base }
+    private var litArea: [RangeArea] { desk.picked.flatMap { contents.atlas.area($0.range) }.map { [$0] } ?? [] }
 
     private var lines: [MapLine] {
         var out: [MapLine] = []
@@ -116,7 +126,7 @@ struct MapScreen: View {
         } else if let p = desk.plan {
             PlanPanel(plan: p, contents: contents)
         } else if let p = desk.picked {
-            PeakCard(peak: p, contents: contents, open: { openPeak = p }, close: { withAnimation(.leave) { desk.picked = nil } })
+            PeakCard(peak: p, contents: contents, open: { openPeak = p }, close: { withAnimation(.leave) { desk.picked = nil } }).id(p.id)
         } else if session.isNavigating || session.isActive {
             NavPanel(contents: contents)
         } else if let t = desk.trail {
@@ -214,7 +224,7 @@ struct LayersSheet: View {
                                 Image(systemName: b.symbol).frame(width: 28).foregroundStyle(Color.accent)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(b.rawValue).foregroundStyle(Color.ink)
-                                    Text(b == .satellite ? (online ? "Needs a connection" : "Not available offline") : "Works offline").font(.footnote).foregroundStyle(b == .satellite && !online ? Color.caution : Color.quiet)
+                                    Text(b == .satellite ? (online ? "Needs a connection" : "Shows the topographic map until you are online") : "Works offline").font(.footnote).foregroundStyle(b == .satellite && !online ? Color.caution : Color.quiet)
                                 }
                                 Spacer()
                                 if b == base { Image(systemName: "checkmark").foregroundStyle(Color.accent) }

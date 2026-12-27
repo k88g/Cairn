@@ -9,6 +9,7 @@ struct PeakScreen: View {
     @Environment(Desk.self) private var desk
     @Environment(Locator.self) private var locator
     @Environment(HikeSession.self) private var session
+    @Environment(WeatherDesk.self) private var weather
     @Environment(\.modelContext) private var store
     @Environment(\.openURL) private var open
     @Query private var favourites: [Favourite]
@@ -133,6 +134,12 @@ struct PeakScreen: View {
         Block(title: "Parking nearby") {
             ForEach(atlas.nearestParking(to: peak.coordinate, count: 3), id: \.place.id) { p in
                 Button {
+                    // Driving directions come from Apple Maps. Without a signal, show the place on our own map instead.
+                    guard weather.isOnline else {
+                        desk.focus = .place(p.place.coordinate, metres: 1500)
+                        desk.tab = .map
+                        return
+                    }
                     var u = URLComponents(string: "https://maps.apple.com/")!
                     u.queryItems = [.init(name: "daddr", value: "\(p.place.lat),\(p.place.lon)")]
                     if let u = u.url { open(u) }
@@ -148,7 +155,7 @@ struct PeakScreen: View {
                     .frame(minHeight: 44)
                 }
             }
-            Text("Straight-line distances, from OpenStreetMap. Tap for driving directions. Check signs and access when you arrive.").font(.footnote).foregroundStyle(Color.quiet)
+            Text("Straight-line distances, from OpenStreetMap. \(weather.isOnline ? "Tap for driving directions." : "No connection, so a tap shows the car park on the map.") Check signs and access when you arrive.").font(.footnote).foregroundStyle(Color.quiet)
         }
     }
 

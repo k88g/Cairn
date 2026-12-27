@@ -73,7 +73,7 @@ struct TrailScreen: View {
         let line = RouteLine(shown.line)
         ScrollView {
             VStack(alignment: .leading, spacing: Gap.huge) {
-                MapCanvas(composer: contents.composer, lines: [MapLine(id: trail.id, points: trail.line, style: .route)], night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus)
+                MapCanvas(store: contents.tiles, lines: [MapLine(id: trail.id, points: trail.line, style: .route)], night: scheme == .dark, showsUser: false, tracking: $tracking, focus: $focus)
                     .frame(height: 280).allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: Gap.huge) {
                     VStack(spacing: Gap.small) {

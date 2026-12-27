@@ -29,11 +29,15 @@ public struct MountainForecast: Codable, Sendable, Equatable {
     }
 
     /// Asks for the forecast at the summit's own height, not the valley's.
-    public static func url(_ c: Coordinate, elevation: Double) -> URL {
+    public static func url(_ c: Coordinate, elevation: Double) -> URL { url([(c, elevation)]) }
+
+    /// One request for several summits. The answers come back in the same order.
+    public static func url(_ places: [(at: Coordinate, height: Double)]) -> URL {
+        func list(_ f: ((at: Coordinate, height: Double)) -> String) -> String { places.map(f).joined(separator: ",") }
         var u = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         u.queryItems = [
-            .init(name: "latitude", value: String(format: "%.4f", c.lat)), .init(name: "longitude", value: String(format: "%.4f", c.lon)),
-            .init(name: "elevation", value: String(Int(elevation))),
+            .init(name: "latitude", value: list { String(format: "%.4f", $0.at.lat) }), .init(name: "longitude", value: list { String(format: "%.4f", $0.at.lon) }),
+            .init(name: "elevation", value: list { String(Int($0.height)) }),
             .init(name: "hourly", value: "temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,precipitation_probability,visibility,cloud_cover,cloud_cover_low,freezing_level_height"),
             .init(name: "forecast_days", value: "3"), .init(name: "wind_speed_unit", value: "ms"),
             .init(name: "timeformat", value: "unixtime"), .init(name: "timezone", value: "GMT"),
@@ -41,16 +45,25 @@ public struct MountainForecast: Codable, Sendable, Equatable {
         return u.url!
     }
 
-    public init(json: Data, fetched: Date) throws {
-        struct Reply: Decodable {
-            struct H: Decodable {
-                let time: [Double]
-                let temperature_2m, apparent_temperature, wind_speed_10m, wind_gusts_10m, wind_direction_10m, precipitation, precipitation_probability, visibility, cloud_cover, cloud_cover_low, freezing_level_height: [Double?]?
-            }
-            let elevation: Double
-            let hourly: H
+    private struct Reply: Decodable {
+        struct H: Decodable {
+            let time: [Double]
+            let temperature_2m, apparent_temperature, wind_speed_10m, wind_gusts_10m, wind_direction_10m, precipitation, precipitation_probability, visibility, cloud_cover, cloud_cover_low, freezing_level_height: [Double?]?
         }
-        let r = try JSONDecoder().decode(Reply.self, from: json), h = r.hourly
+        let elevation: Double
+        let hourly: H
+    }
+
+    public init(json: Data, fetched: Date) throws { self.init(try JSONDecoder().decode(Reply.self, from: json), fetched) }
+
+    /// Reads the answer for several summits. The service sends a plain object when only one was asked for.
+    public static func list(json: Data, fetched: Date) throws -> [MountainForecast] {
+        if let many = try? JSONDecoder().decode([Reply].self, from: json) { return many.map { Self($0, fetched) } }
+        return [try Self(json: json, fetched: fetched)]
+    }
+
+    private init(_ r: Reply, _ fetched: Date) {
+        let h = r.hourly
         func at(_ a: [Double?]?, _ i: Int) -> Double? { a.flatMap { i < $0.count ? $0[i] : nil } }
         hours = h.time.indices.map { i in
             Hour(time: Date(timeIntervalSince1970: h.time[i]), temperature: at(h.temperature_2m, i), feelsLike: at(h.apparent_temperature, i),
