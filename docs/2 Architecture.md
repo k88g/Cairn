@@ -59,3 +59,7 @@ sources  ->  tools/ (Python)  ->  MapData/  ->  CairnCore  ->  App
 - **Other regions**: the tools take a boundary. The grid reference code is Irish only, so Great Britain needs its own.
 - **Widgets and Live Activity**: need a second target and an app group. HikeSession already holds everything they would show.
 - **Apple Watch**: CairnCore can be reused as it is.
+
+## Lock Screen card
+
+While a hike is recorded, `HikeSession` sends a `HikeGlance` to the `Widget` target through a Live Activity, at most once a second. It points to the place chosen with Bearing, else the next summit on the route, else the nearest hill. The arrow needs a good position and a compass reading under 10 seconds old. Without the compass it becomes a small dial with north at the top. After 45 seconds without news the card says it is not updating.

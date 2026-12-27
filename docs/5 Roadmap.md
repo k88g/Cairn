@@ -1,6 +1,6 @@
 # Roadmap
 
-Built means the code exists and was type-checked. The first version runs in the iPhone simulator. Nothing has run on a real iPhone yet, so no phase is finished until its phone checks pass.
+Built means the code exists and was type-checked. The first version runs in the iPhone simulator. It also opens on a real iPhone, but no phase is finished until its phone checks pass.
 
 | Phase | Contains | State |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Built means the code exists and was type-checked. The first version runs in the 
 | 4 GPS and compass | Position, bearings, sensor warnings | Built, needs a phone |
 | 5 Routes | Follow, plan, import, export, compare, off-route | Built, needs a phone |
 | 6 Recording and safety | Tracking, history, battery, weather, emergency | Built, needs a phone |
-| 7 Polish | Widgets, Live Activity, field testing, tuning | Not started |
+| 7 Polish | Lock Screen card, field testing, tuning | Card built, needs a phone |
 
 ## First run on the Mac
 
@@ -29,6 +29,7 @@ Built means the code exists and was type-checked. The first version runs in the 
 
 ## Checks on a short, safe walk
 
+- [ ] The Lock Screen card keeps updating, and its arrow turns with the phone while locked
 - [ ] Recording carries on with the screen locked
 - [ ] Distance is within 3% of another tracker
 - [ ] Climb is close to a known figure
@@ -42,7 +43,7 @@ Do these on ground you already know. Do not rely on Cairn on a mountain until th
 
 1. 10 m terrain for the Sperrins, Antrim and Belfast Hills
 2. Photos for the hills that still lack one
-3. Lock Screen Live Activity while recording, then a Home Screen widget
+3. A Home Screen widget with the last hike
 4. Check the 222 extra tops
 5. Access and local hazard notes, if a trustworthy source agrees to share
 6. Apple Watch

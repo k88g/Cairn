@@ -8,6 +8,7 @@ import Observation
 final class Locator: NSObject, CLLocationManagerDelegate {
     private(set) var fix: Fix?
     private(set) var compass: CompassReading?
+    private(set) var compassTime = Date.distantPast
     /// Steadied headings for drawing. The raw reading is kept in `compass`.
     private(set) var steadyTrue: Double?
     private(set) var steadyMagnetic: Double?
@@ -18,6 +19,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private(set) var isTilted = false
 
     var onFix: ((Fix) -> Void)?
+    var onHeading: (() -> Void)?
 
     private let manager = CLLocationManager()
     private let motion = CMMotionManager()
@@ -48,11 +50,14 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         watchTilt(true)
     }
 
-    /// Stops the sensors when nobody is looking, to save battery. A hike being recorded carries on.
+    /// Stops the sensors when nobody is looking, to save battery. A hike being recorded carries on,
+    /// with the compass too, because the Lock Screen card points to the summit.
     func rest() {
         watchTilt(false)
-        manager.stopUpdatingHeading()
-        if !recording { manager.stopUpdatingLocation() }
+        if !recording {
+            manager.stopUpdatingHeading()
+            manager.stopUpdatingLocation()
+        }
     }
 
     func setRecording(_ on: Bool) {
@@ -114,6 +119,8 @@ final class Locator: NSObject, CLLocationManagerDelegate {
             compass = CompassReading(magneticHeading: h.magneticHeading, trueHeading: h.trueHeading >= 0 ? h.trueHeading : nil, accuracy: h.headingAccuracy)
             steadyMagnetic = magneticFilter.add(h.magneticHeading)
             steadyTrue = h.trueHeading >= 0 ? trueFilter.add(h.trueHeading) : nil
+            compassTime = .now
+            onHeading?()
         }
     }
 

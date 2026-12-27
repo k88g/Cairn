@@ -91,7 +91,7 @@ struct RootView: View {
                     Tab("Activities", systemImage: "figure.hiking", value: Desk.Tab.activities) { ActivitiesScreen(contents: c) }
                     Tab("Saved", systemImage: "bookmark", value: Desk.Tab.saved) { SavedScreen(contents: c) }
                 }
-                .onAppear { session.use(c.terrain) }
+                .onAppear { session.use(c) }
             }
         }
         .task { if library.contents == nil { await library.load() } }

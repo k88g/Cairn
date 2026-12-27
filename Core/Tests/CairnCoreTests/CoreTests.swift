@@ -489,6 +489,68 @@ final class FileTests: XCTestCase {
     }
 }
 
+final class GlanceTests: XCTestCase {
+    let t = Date(timeIntervalSince1970: 1_790_000_000)
+    let donard = Shipped.peak("Slieve Donard")
+
+    func glance(_ from: Coordinate, accuracy: Double = 6, heading: Double? = 0, error: Double = 8, age: Double = 1, pause: Bool = false, fixAge: Double = 0) -> HikeGlance {
+        var r = HikeRecorder()
+        r.start(at: t.addingTimeInterval(-3725))
+        if pause { r.pause(at: t) }
+        return HikeGlance(recorder: r, fix: Fix(from, time: t.addingTimeInterval(-fixAge), accuracy: accuracy), compass: heading.map { CompassReading(magneticHeading: $0, trueHeading: $0, accuracy: error) },
+                          compassAge: age, goal: SummitGoal(name: donard.name, coordinate: donard.coordinate, reason: .chosen), height: 400, warning: nil, measure: Measure(), now: t)
+    }
+
+    /// Standing due south of the summit, so it is straight ahead when facing north.
+    var south: Coordinate { Coordinate(donard.lat - 0.01, donard.lon) }
+
+    func testArrowTurnsWithThePhone() {
+        XCTAssertEqual(glance(south).summit?.turn ?? 99, 0, accuracy: 1)
+        XCTAssertEqual(glance(south, heading: 90).summit?.turn ?? 0, -90, accuracy: 1)
+        XCTAssertEqual(glance(south, heading: 270).summit?.turn ?? 0, 90, accuracy: 1)
+        XCTAssertEqual(glance(south, heading: 90).summit?.bearing.map { Angle360.turn(from: 0, to: $0) } ?? 99, 0, accuracy: 1)
+        XCTAssertEqual(glance(south).summit?.away, "1.1 km")
+    }
+
+    func testNoArrowWhenTheCompassCannotBeTrusted() {
+        for g in [glance(south, age: 11), glance(south, error: -1), glance(south, error: 40), glance(south, heading: nil)] {
+            XCTAssertNil(g.summit?.turn)
+            XCTAssertNotNil(g.summit?.bearing, "the bearing from north is still right")
+        }
+    }
+
+    func testNothingIsClaimedWithoutAGoodPosition() {
+        for g in [glance(south, accuracy: 80), glance(south, fixAge: 60)] {
+            XCTAssertNil(g.summit?.turn)
+            XCTAssertNil(g.summit?.bearing)
+            XCTAssertNil(g.summit?.away)
+            XCTAssertNotNil(g.warning)
+        }
+    }
+
+    func testArrivingAndPausing() {
+        let top = glance(donard.coordinate)
+        XCTAssertEqual(top.summit?.arrived, true)
+        XCTAssertNil(top.summit?.turn)
+        XCTAssertEqual(glance(south).runningSince, t.addingTimeInterval(-3725))
+        let p = glance(south, pause: true)
+        XCTAssertNil(p.runningSince)
+        XCTAssertEqual(p.time, "1:02:05")
+        XCTAssertNil(p.summit?.turn)
+    }
+
+    func testNextSummitOnARoute() {
+        let a = Shipped.peak("Slieve Commedagh"), line = RouteLine([Coordinate(a.lat + 0.01, a.lon), a.coordinate, donard.coordinate, Coordinate(donard.lat - 0.02, donard.lon)])
+        let list = SummitGoal.summits(on: line, from: Shipped.atlas.peaks)
+        XCTAssertEqual(list.map(\.peak.name).filter { [a.name, donard.name].contains($0) }, [a.name, donard.name])
+        XCTAssertEqual(SummitGoal.next(list, after: 0)?.name, list.first?.peak.name)
+        XCTAssertEqual(SummitGoal.next(list, after: list.first { $0.peak.name == a.name }!.along + 100)?.name, donard.name)
+        XCTAssertNil(SummitGoal.next(list, after: line.length))
+    }
+
+    func testCardIsSmallEnoughToSend() throws { XCTAssertLessThan(try JSONEncoder().encode(glance(south)).count, 4096) }
+}
+
 final class MapTests: XCTestCase {
     func testTilesDrawEverywhereWithoutFailing() throws {
         let c = MapComposer(detail: Shipped.map, overview: try VectorMap(url: Shipped.url("map8.niv")), terrain: Shipped.terrain)
