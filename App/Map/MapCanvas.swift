@@ -90,6 +90,9 @@ struct MapCanvas: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MKMapView {
         let m = MKMapView()
+        // First of all: setting the region below already makes the map ask for names.
+        m.register(PeakView.self, forAnnotationViewWithReuseIdentifier: "peak")
+        m.register(RangeView.self, forAnnotationViewWithReuseIdentifier: "range")
         m.delegate = context.coordinator
         m.isPitchEnabled = false
         m.showsScale = true
@@ -98,8 +101,6 @@ struct MapCanvas: UIViewRepresentable {
         m.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: Self.country)
         m.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 350, maxCenterCoordinateDistance: 420_000)
         m.region = Self.country
-        m.register(PeakView.self, forAnnotationViewWithReuseIdentifier: "peak")
-        m.register(RangeView.self, forAnnotationViewWithReuseIdentifier: "range")
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
         tap.delegate = context.coordinator
         tap.cancelsTouchesInView = false
