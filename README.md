@@ -7,7 +7,7 @@ An offline mountain atlas, map and navigator for Northern Ireland. For iPhone, i
 You need a Mac with Xcode 16 or later.
 
 1. Clone this repository in Xcode and open `Cairn.xcodeproj`.
-2. Select the **Cairn** target, then **Signing & Capabilities**. Choose your team and change the bundle identifier from `com.example.cairn` to your own.
+2. Select the **Cairn** target, then **Signing & Capabilities**. Choose your team, then quit Xcode and double-click `Setup.command`. It sets the bundle identifier, which you can change on its `ID` line.
 3. Choose your iPhone and press Run.
 
 The simulator can show every screen, but it has no compass and its position is made up by Xcode.
